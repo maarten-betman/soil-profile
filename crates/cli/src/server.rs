@@ -11,8 +11,8 @@ use cpt_interp::output::{write_layers_csv, write_points_csv};
 use cpt_interp::parse::{Sounding, parse_text};
 use cpt_interp::zones::Classifier;
 use serde_json::{Value, json};
-use soil_profile_store::{Store, location_of};
 use soil_profile::correlate::{Params, Span, correlate};
+use soil_profile_store::{Store, location_of};
 use tiny_http::{Header, Method, Request, Response, Server};
 
 const INDEX_HTML: &str = include_str!("ui.html");
