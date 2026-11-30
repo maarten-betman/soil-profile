@@ -1,0 +1,833 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>soil-profile</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/leaflet.css">
+<style>
+:root {
+  color-scheme: light;
+  --page: #f6f6f4; --surface: #ffffff; --border: #dcdcd8;
+  --text: #191919; --text-2: #666666; --grid: #e8e8e4;
+  --line: #257de0; --accent: #1b64be; --water: #257de0;
+  --z1: #d4d4d4; --z2: #0f4a96; --z3: #2370cd; --z4: #84b9f3;
+  --z5: #f6c59f; --z6: #f0935a; --z7: #c9541c; --z8: #a8a8a8; --z9: #7a7a7a;
+  --z0: #eeeeee;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --page: #121212; --surface: #191919; --border: #383838;
+    --text: #efefef; --text-2: #9c9c9c; --grid: #2b2b2b;
+    --line: #338ced; --accent: #6aabf1; --water: #338ced;
+    --z1: #4a4a4a; --z2: #1757ac; --z3: #338ced; --z4: #84b9f3;
+    --z5: #f6c59f; --z6: #e76624; --z7: #b0440f; --z8: #6e6e6e; --z9: #8f8f8f;
+    --z0: #2b2b2b;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--text);
+  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px;
+  padding: 12px 20px; background: var(--surface); border-bottom: 1px solid var(--border); }
+h1 { font-size: 17px; margin: 0 8px 0 0; font-weight: 650; }
+h2 { font-size: 13px; margin: 0 0 8px; font-weight: 600; }
+main { padding: 16px 20px 40px; max-width: 1400px; margin: 0 auto; }
+button, .filebtn { font: inherit; padding: 6px 12px; border: 1px solid var(--border);
+  border-radius: 6px; background: var(--surface); color: var(--text); cursor: pointer; }
+button:hover, .filebtn:hover { border-color: var(--accent); }
+button:focus-visible, .filebtn:focus-within, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.filebtn input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.controls { display: flex; flex-wrap: wrap; gap: 14px; margin-bottom: 12px; }
+.controls label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--text-2); }
+.controls input { font: inherit; width: 150px; padding: 5px 8px; border: 1px solid var(--border);
+  border-radius: 6px; background: var(--surface); color: var(--text); }
+#summary { color: var(--text-2); margin: 0 0 12px; min-height: 1.4em; }
+#summary b { color: var(--text); font-weight: 600; }
+#error { color: #dc3c3d; font-weight: 600; margin: 0 0 12px; }
+.grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; align-items: start; }
+@media (max-width: 900px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+.card { min-width: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 12px; position: relative; }
+#log, #sbt, #section { display: block; width: 100%; height: auto; touch-action: pan-y; }
+#site { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+@media (max-width: 900px) { #site { grid-template-columns: minmax(0, 1fr); } }
+svg text { fill: var(--text-2); font-size: 11px; }
+svg .title { fill: var(--text); font-weight: 600; }
+svg .gridline { stroke: var(--grid); stroke-width: 1; }
+svg .axis { stroke: var(--border); stroke-width: 1; }
+svg .trace { fill: none; stroke: var(--line); stroke-width: 1.5; stroke-linejoin: round; }
+svg .ref { stroke: var(--text-2); stroke-width: 1; stroke-dasharray: 4 3; }
+svg .water { stroke: var(--water); stroke-width: 1.5; stroke-dasharray: 6 3; }
+svg .cross { stroke: var(--text); stroke-width: 1; pointer-events: none; }
+svg .dot { fill: var(--text); fill-opacity: .5; }
+svg .hl { fill: var(--surface); stroke: var(--text); stroke-width: 2; pointer-events: none; }
+svg .pill { fill: var(--surface); }
+svg .pilltext { fill: var(--text); font-weight: 600; text-anchor: middle; }
+svg .zonepoly { stroke: var(--surface); stroke-width: 1.5; stroke-linejoin: round; }
+#tip { position: fixed; z-index: 10; pointer-events: none; display: none; background: var(--surface);
+  border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; font-size: 12px;
+  box-shadow: 0 4px 14px rgba(0,0,0,.18); max-width: 260px; }
+#tip b { font-weight: 600; }
+#tip table { border-collapse: collapse; margin-top: 4px; }
+#tip td { padding: 0 8px 0 0; } #tip td:last-child { text-align: right; padding: 0; font-variant-numeric: tabular-nums; }
+.tablewrap { overflow-x: auto; }
+table.layers { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+table.layers th, table.layers td { padding: 5px 10px; text-align: right; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+table.layers th { color: var(--text-2); font-weight: 500; font-size: 12px; }
+table.layers th small { display: block; font-weight: 400; }
+table.layers td:last-child, table.layers th:last-child { text-align: left; }
+.sw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -1px; margin-right: 6px; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 10px; font-size: 12px; color: var(--text-2); }
+#empty { padding: 60px 20px; text-align: center; color: var(--text-2); border: 2px dashed var(--border); border-radius: 10px; }
+#empty.drag { border-color: var(--accent); }
+#map { height: 340px; border-radius: 6px; background: var(--grid); z-index: 0; }
+.maplabel { background: var(--surface); color: var(--text); border: 1px solid var(--border); box-shadow: none;
+  padding: 1px 5px; font: 600 11px system-ui, sans-serif; }
+.maplabel::before { display: none; }
+.note { color: var(--text-2); font-size: 12px; margin: 8px 0 0; }
+label.inline { font-size: 12px; color: var(--text-2); display: inline-flex; align-items: center; gap: 6px; }
+label.inline input { font: inherit; width: 70px; padding: 5px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); }
+#map.drawing, #map.drawing .leaflet-interactive { cursor: crosshair; }
+#dbstatus { color: var(--text-2); font-size: 12px; }
+table.snd tbody tr { cursor: pointer; }
+table.snd tbody tr:hover td { background: var(--page); }
+table.snd tbody tr.cur td { background: var(--page); font-weight: 600; }
+table.snd td:first-child, table.snd th:first-child { text-align: center; }
+table.snd td:nth-child(2), table.snd th:nth-child(2) { text-align: left; }
+table.snd td.err { text-align: left; color: #dc3c3d; font-weight: 400; white-space: normal; }
+h3 { font-size: 15px; margin: 22px 0 10px; font-weight: 650; }
+svg .layer { cursor: pointer; }
+.hidden { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <h1>soil-profile</h1>
+  <label class="filebtn">Open GEF or CSV files<input type="file" id="file" multiple accept=".gef,.GEF,.csv,.txt"></label>
+  <button id="example">Load example site</button>
+  <span id="fname" style="color:var(--text-2)"></span>
+  <span style="flex:1"></span>
+  <span id="dbstatus"></span>
+  <button id="dbload" class="hidden">Load from database</button>
+  <button id="dbsave" class="hidden">Save opened files to database</button>
+</header>
+<main>
+  <div class="controls">
+    <label>Groundwater depth (m below GL)<input id="gwl" type="number" step="0.1" placeholder="from file, else 1.0"></label>
+    <label>Minimum layer thickness (m)<input id="min_thickness" type="number" step="0.1" min="0" value="0.2"></label>
+    <label>Cone factor Nkt<input id="nkt" type="number" step="1" min="1" value="14"></label>
+    <label>Net area ratio a<input id="area_ratio" type="number" step="0.01" min="0" max="1" value="0.8"></label>
+  </div>
+  <p id="error" class="hidden" role="alert"></p>
+  <div id="empty">Open one or more GEF or CSV files, drop them here, or load the example site.</div>
+  <div id="results" class="hidden">
+    <div class="grid" id="site">
+      <div class="card"><h2>Locations</h2>
+        <div class="row" style="justify-content:flex-start">
+          <button id="draw">Draw section line</button>
+          <button id="finish" class="hidden">Finish line</button>
+          <button id="cancel" class="hidden">Cancel</button>
+          <button id="clearline" class="hidden">Clear line</button>
+          <label class="inline">Max. offset from line (m) <input id="bound" type="number" min="0" step="1" value="25"></label>
+        </div>
+        <div id="map"></div><p class="note" id="mapnote"></p></div>
+      <div class="card"><h2>Soundings</h2>
+        <div class="tablewrap"><table class="layers snd" id="snd"></table></div>
+        <p class="note" id="listnote"></p></div>
+    </div>
+    <div class="card" style="margin-top:16px">
+      <div class="row"><h2 style="margin:0">Cross-section</h2>
+        <label class="inline"><input type="checkbox" id="connect" checked style="width:auto"> Connect layers between soundings</label></div>
+      <div class="tablewrap"><svg id="section" style="min-width:680px" role="img" aria-label="Layer columns of the ticked soundings along a section line"></svg></div>
+      <p class="note" id="sectionnote"></p></div>
+    <h3 id="curtitle"></h3>
+    <p id="summary"></p>
+    <div class="grid">
+      <div class="card"><h2>Sounding log</h2><div class="tablewrap"><svg id="log" style="min-width:620px" role="img" aria-label="Cone resistance, friction ratio, Ic and layers against depth"></svg></div></div>
+      <div class="card" id="chartcard"><h2 id="charttitle">Soil behaviour type chart</h2><svg id="sbt" role="img" aria-label="Readings on the soil behaviour type chart"></svg><div class="legend" id="legend"></div></div>
+    </div>
+    <div class="card" style="margin-top:16px">
+      <div class="row"><h2 style="margin:0">Layers</h2>
+        <span><button id="dl_layers">Download layers CSV</button> <button id="dl_points">Download readings CSV</button></span></div>
+      <div class="tablewrap"><table class="layers" id="layers"></table></div>
+    </div>
+  </div>
+</main>
+<div id="tip"></div>
+<script src="/leaflet.js"></script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const NS = "http://www.w3.org/2000/svg";
+const el = (tag, attrs = {}, text) => {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (text !== undefined) e.textContent = text;
+  return e;
+};
+const fmt = (v, d = 1) => (v === null || v === undefined) ? "–" : Number(v).toFixed(d);
+const zoneColor = z => (z >= 1 && z <= 9) ? `var(--z${z})` : "var(--z0)";
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+// S: loaded soundings {name, text, data, error, inSection}; cur: index shown below.
+let S = [], cur = -1, data = null, timer = null, runId = 0;
+let map = null, markerLayer = null, lineLayer = null, fitKey = "";
+// Section line drawn on the map: null, or [{lat, lon}, ...]. draft: vertices while drawing.
+let line = null, draft = null, SECT = { mode: "none", items: [] };
+const cssVar = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const locOf = s => (s.data && s.data.meta.location) || null;
+const nameOf = s => (s.data && s.data.meta.id) || s.name.replace(/\.[^.]+$/, "");
+
+function niceMax(v) {
+  if (!(v > 0)) return 1;
+  const p = Math.pow(10, Math.floor(Math.log10(v)));
+  for (const m of [1, 2, 2.5, 5, 10]) if (v <= m * p) return m * p;
+  return 10 * p;
+}
+function ticks(max, n = 5) {
+  const step = niceMax(max / n), out = [];
+  for (let t = 0; t <= max + 1e-9; t += step) out.push(+t.toFixed(6));
+  return out;
+}
+
+// One request at a time, with a timeout and a single retry: the built-in
+// server is small and a stalled connection should not leave the page waiting.
+async function interpretOne(s, q) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 15000);
+    try {
+      const url = "/api/interpret?" + q + (s.dbId != null ? "&db_id=" + encodeURIComponent(s.dbId) : "");
+      const res = await fetch(url, { method: "POST", body: s.dbId != null ? "" : s.text, signal: ctl.signal });
+      const json = await res.json();
+      if (!res.ok) { s.data = null; s.error = json.error || res.statusText; return; }
+      s.data = json; s.error = null; return;
+    } catch (e) {
+      s.data = null; s.error = ctl.signal.aborted ? "the server did not answer" : e.message;
+    } finally { clearTimeout(t); }
+  }
+}
+
+async function run() {
+  if (!S.length) return;
+  const q = new URLSearchParams();
+  for (const id of ["gwl", "min_thickness", "nkt", "area_ratio"]) q.set(id, $(id).value.trim());
+  const mine = ++runId, list = S;
+  for (const s of list) {
+    await interpretOne(s, q);
+    if (mine !== runId || list !== S) return; // superseded by a newer run
+  }
+  if (cur < 0 || !S[cur] || !S[cur].data) cur = S.findIndex(s => s.data);
+  const failed = S.filter(s => s.error);
+  $("error").classList.toggle("hidden", !failed.length);
+  $("error").textContent = failed.length === S.length
+    ? "Could not interpret " + failed.map(s => s.name + " (" + s.error + ")").join("; ")
+    : failed.length ? failed.length + " of " + S.length + " files could not be interpreted; see the soundings list." : "";
+  updateDbButtons();
+  if (cur < 0) return;
+  render();
+}
+
+function load(files) {
+  S = files.map(f => ({ name: f.name, text: f.text ?? null, dbId: f.dbId ?? null, data: null, error: null, inSection: null }));
+  line = null; draft = null; updateDbButtons();
+  cur = -1; fitKey = "";
+  $("fname").textContent = S.length === 1 ? S[0].name : S.length + " files";
+  $("gwl").value = "";
+  run();
+}
+
+function select(i) {
+  if (!S[i] || !S[i].data) return;
+  cur = i;
+  render();
+}
+
+function render() {
+  $("empty").classList.add("hidden");
+  $("results").classList.remove("hidden");
+  // First result for a new set of files: put up to 8 located soundings in the section.
+  if (S.some(s => s.inSection === null)) {
+    const located = S.filter(s => locOf(s)).length;
+    for (const s of S) s.inSection = !!locOf(s) && located >= 2 && located <= 8;
+  }
+  data = S[cur].data;
+  refreshSite();
+  const m = data.meta;
+  $("curtitle").textContent = "Sounding " + nameOf(S[cur]);
+  const parts = [];
+  parts.push(`${m.readings} readings, ${fmt(m.depth_min, 2)}–${fmt(m.depth_max, 2)} m`);
+  if (m.skipped) parts.push(`${m.skipped} rows skipped`);
+  if (m.location) parts.push(`x ${fmt(m.location.x, 1)}, y ${fmt(m.location.y, 1)} (${esc(m.location.crs)})`);
+  if (m.ground_level !== null) parts.push(`ground level ${m.ground_level >= 0 ? "+" : ""}${fmt(m.ground_level, 2)} m`);
+  parts.push(`groundwater at <b>${fmt(m.gwl, 2)} m</b> (${m.gwl_source})`);
+  parts.push(m.has_u2 ? "u2 measured" : "no u2, qt = qc");
+  if (m.outside_chart) parts.push(`${m.outside_chart} readings outside the chart take the zone at its edge`);
+  $("summary").innerHTML = parts.join(" · ");
+  drawLog(); drawChart(); drawTable();
+}
+
+// ----------------------------------------------------------- site --
+function distance(a, b) {
+  return a && b && a.crs_code === b.crs_code ? Math.hypot(a.x - b.x, a.y - b.y) : null;
+}
+
+function drawList() {
+  const here = locOf(S[cur]), lineMode = SECT.mode === "line", inLine = new Set(SECT.items.map(o => o.i));
+  $("listnote").textContent = "Click a row or a map marker to open that sounding. " + (lineMode
+    ? "The cross-section follows the drawn line: ticks show which soundings fall within the offset."
+    : "Tick soundings to include them in the cross-section, or draw a section line on the map.");
+  let h = "<thead><tr><th>Section</th><th>Sounding</th><th>X<small>m</small></th><th>Y<small>m</small></th><th>Ground level<small>m</small></th><th>End depth<small>m</small></th><th>Layers<small>&nbsp;</small></th><th>Distance<small>m to selected</small></th></tr></thead><tbody>";
+  S.forEach((s, i) => {
+    if (!s.data) { h += `<tr><td></td><td>${esc(s.name)}</td><td colspan="6" class="err">${esc(s.error || "")}</td></tr>`; return; }
+    const m = s.data.meta, l = m.location, d = i === cur ? null : distance(here, l);
+    h += `<tr data-i="${i}" class="${i === cur ? "cur" : ""}"><td><input type="checkbox" data-i="${i}" aria-label="Include ${esc(nameOf(s))} in cross-section" ${(lineMode ? inLine.has(i) : s.inSection) ? "checked" : ""} ${l && !lineMode ? "" : "disabled"}></td>` +
+      `<td>${esc(nameOf(s))}</td><td>${l ? fmt(l.x, 1) : "–"}</td><td>${l ? fmt(l.y, 1) : "–"}</td><td>${fmt(m.ground_level, 2)}</td>` +
+      `<td>${fmt(m.depth_max, 2)}</td><td>${s.data.layers.length}</td><td>${fmt(d, 1)}</td></tr>`;
+  });
+  $("snd").innerHTML = h + "</tbody>";
+}
+$("snd").addEventListener("click", e => {
+  if (e.target.matches("input")) return;
+  const tr = e.target.closest("tr[data-i]");
+  if (tr) select(+tr.dataset.i);
+});
+$("snd").addEventListener("change", e => {
+  if (!e.target.matches("input[data-i]")) return;
+  S[+e.target.dataset.i].inSection = e.target.checked;
+  refreshSite();
+});
+
+// Local metric coordinates around the first located sounding, for work
+// on the map (the drawn line lives in latitude/longitude). Uses the WGS84
+// radii of curvature at the origin; good to centimetres over a site.
+let ORIGIN = null;
+function setOrigin() {
+  const o = S.map(locOf).find(l => l && l.lat !== null);
+  if (!o) { ORIGIN = null; return; }
+  const a = 6378137, e2 = 0.00669437999014, phi = o.lat * Math.PI / 180, w = 1 - e2 * Math.sin(phi) ** 2;
+  ORIGIN = { lat: o.lat, lon: o.lon, kx: Math.PI / 180 * a / Math.sqrt(w) * Math.cos(phi), ky: Math.PI / 180 * a * (1 - e2) / Math.pow(w, 1.5) };
+}
+const toLocal = p => [(p.lon - ORIGIN.lon) * ORIGIN.kx, (p.lat - ORIGIN.lat) * ORIGIN.ky];
+const fromLocal = ([x, y]) => [ORIGIN.lat + y / ORIGIN.ky, ORIGIN.lon + x / ORIGIN.kx];
+
+// Nearest position on a polyline: chainage, signed offset (+ left of the
+// line's direction) and foot point. Same rule as the command line.
+function project(pt, poly) {
+  let best = null, along = 0;
+  for (let k = 1; k < poly.length; k++) {
+    const [ax, ay] = poly[k - 1], [bx, by] = poly[k], dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy);
+    if (!len) continue;
+    const t = Math.min(1, Math.max(0, ((pt[0] - ax) * dx + (pt[1] - ay) * dy) / (len * len)));
+    const foot = [ax + t * dx, ay + t * dy], dist = Math.hypot(pt[0] - foot[0], pt[1] - foot[1]);
+    const side = dx * (pt[1] - ay) - dy * (pt[0] - ax) >= 0 ? 1 : -1;
+    if (!best || dist < best.dist) best = { dist, ch: along + t * len, offset: side * dist, foot };
+    along += len;
+  }
+  return best;
+}
+
+const boundValue = () => { const v = parseFloat($("bound").value); return v >= 0 ? v : 0; };
+
+// What the cross-section shows: soundings along the drawn line within the
+// offset, or else the ticked soundings ordered along their best-fit line.
+function computeSection() {
+  setOrigin();
+  if (line && line.length >= 2 && ORIGIN) {
+    const poly = line.map(toLocal), bound = boundValue();
+    let total = 0; const bends = [];
+    for (let k = 1; k < poly.length; k++) { total += Math.hypot(poly[k][0] - poly[k - 1][0], poly[k][1] - poly[k - 1][1]); if (k < poly.length - 1) bends.push(total); }
+    const located = S.map((s, i) => ({ i, l: locOf(s) })).filter(o => o.l && o.l.lat !== null);
+    const items = located.map(o => ({ i: o.i, ...project(toLocal(o.l), poly) })).filter(o => o.dist <= bound).sort((a, b) => a.ch - b.ch);
+    return { mode: "line", items, total, bends, bound, located: located.length, poly };
+  }
+  let pts = S.map((s, i) => ({ i, l: locOf(s) })).filter(o => o.l && S[o.i].inSection);
+  if (pts.length) pts = pts.filter(o => o.l.crs_code === pts[0].l.crs_code);
+  if (pts.length < 2) return { mode: "none", items: [] };
+  const mx = pts.reduce((a, o) => a + o.l.x, 0) / pts.length, my = pts.reduce((a, o) => a + o.l.y, 0) / pts.length;
+  let sxx = 0, syy = 0, sxy = 0;
+  for (const o of pts) { const dx = o.l.x - mx, dy = o.l.y - my; sxx += dx * dx; syy += dy * dy; sxy += dx * dy; }
+  const th = 0.5 * Math.atan2(2 * sxy, sxx - syy);
+  let ux = Math.cos(th), uy = Math.sin(th);
+  if (ux < -1e-9 || (Math.abs(ux) <= 1e-9 && uy < 0)) { ux = -ux; uy = -uy; }
+  for (const o of pts) o.t = (o.l.x - mx) * ux + (o.l.y - my) * uy;
+  pts.sort((a, b) => a.t - b.t);
+  let ch = 0;
+  const items = pts.map((o, k) => { if (k) ch += distance(pts[k - 1].l, o.l); return { i: o.i, ch, offset: null }; });
+  return { mode: "auto", items, total: ch, bends: [] };
+}
+
+function refreshSite() {
+  SECT = computeSection();
+  drawList();
+  // The map depends on an outside library and tile server; never let it block the rest.
+  try { drawMap(); } catch (e) { $("mapnote").textContent = "The map could not be drawn: " + e.message; }
+  drawSection();
+}
+
+function drawMap() {
+  const note = $("mapnote");
+  const located = S.map((s, i) => ({ i, l: locOf(s) })).filter(o => o.l && o.l.lat !== null);
+  if (!window.L) { note.textContent = "The map library did not load."; return; }
+  if (!map) {
+    map = L.map("map", { zoomSnap: 0.25 });
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 21, maxNativeZoom: 19, attribution: "&copy; OpenStreetMap contributors" }).addTo(map);
+    lineLayer = L.layerGroup().addTo(map); markerLayer = L.layerGroup().addTo(map);
+    map.setView([52.2, 5.3], 7);
+    map.on("click", e => { if (draft) { draft.push({ lat: e.latlng.lat, lon: e.latlng.lng }); drawMap(); updateDrawButtons(); } });
+    map.on("dblclick", () => { if (draft) finishLine(); });
+  }
+  map.invalidateSize();
+  markerLayer.clearLayers(); lineLayer.clearLayers();
+  const noPos = S.filter(s => s.data).length - located.length;
+  note.textContent = draft ? "Click on the map to add points to the line (clicking a sounding snaps to it). Double-click or press Finish line to end."
+    : (located.length ? "Background: OpenStreetMap, needs an internet connection. " : "No sounding has RD coordinates, so nothing is plotted. ") +
+      (noPos && located.length ? noPos + " sounding(s) without an RD location are not shown." : "");
+  if (!located.length) return;
+  const text = cssVar("--text"), surface = cssVar("--surface"), accent = cssVar("--line");
+  const ll = p => [p.lat, p.lon];
+  if (SECT.mode === "line" && !draft) {
+    const poly = SECT.poly, w = SECT.bound;
+    // Corridor: one rectangle per leg plus a disc at every vertex.
+    for (let k = 1; k < poly.length; k++) {
+      const [ax, ay] = poly[k - 1], [bx, by] = poly[k], len = Math.hypot(bx - ax, by - ay);
+      if (!len || !w) continue;
+      const nx = -(by - ay) / len * w, ny = (bx - ax) / len * w;
+      L.polygon([[ax + nx, ay + ny], [bx + nx, by + ny], [bx - nx, by - ny], [ax - nx, ay - ny]].map(fromLocal), { stroke: false, fillColor: accent, fillOpacity: 0.14, interactive: false }).addTo(lineLayer);
+    }
+    if (w) for (const v of line) L.circle(ll(v), { radius: w, stroke: false, fillColor: accent, fillOpacity: 0.14, interactive: false }).addTo(lineLayer);
+    L.polyline(line.map(ll), { color: text, weight: 3, interactive: false }).addTo(lineLayer);
+    for (const o of SECT.items) L.polyline([ll(locOf(S[o.i])), fromLocal(o.foot)], { color: text, weight: 1.5, interactive: false }).addTo(lineLayer);
+    L.tooltip({ permanent: true, direction: "bottom", className: "maplabel" }).setLatLng(ll(line[0])).setContent("0 m").addTo(lineLayer);
+  } else if (SECT.mode === "auto" && !draft) {
+    const order = SECT.items.map(o => o.i).filter(i => locOf(S[i]).lat !== null);
+    if (order.length >= 2) L.polyline(order.map(i => ll(locOf(S[i]))), { color: text, weight: 2, dashArray: "6 5", interactive: false }).addTo(lineLayer);
+  }
+  if (draft) {
+    if (draft.length >= 2) L.polyline(draft.map(ll), { color: text, weight: 3, dashArray: "2 6", interactive: false }).addTo(lineLayer);
+    for (const v of draft) L.circleMarker(ll(v), { radius: 4, color: text, weight: 2, fillColor: surface, fillOpacity: 1, interactive: false }).addTo(lineLayer);
+  }
+  const inSect = new Set(SECT.items.map(o => o.i));
+  for (const o of located) {
+    const isCur = o.i === cur, dim = SECT.mode === "line" && !draft && !inSect.has(o.i);
+    L.circleMarker([o.l.lat, o.l.lon], { radius: isCur ? 9 : 6, color: isCur ? text : surface, weight: isCur ? 3 : 2, fillColor: accent, fillOpacity: dim ? 0.35 : 1 })
+      .bindTooltip(nameOf(S[o.i]), { permanent: true, direction: "top", offset: [0, -8], className: "maplabel" })
+      .on("click", e => {
+        if (draft) { L.DomEvent.stop(e); draft.push({ lat: o.l.lat, lon: o.l.lon }); drawMap(); updateDrawButtons(); }
+        else select(o.i);
+      }).addTo(markerLayer);
+  }
+  const key = located.map(o => S[o.i].name).join("|");
+  if (key !== fitKey) {
+    fitKey = key;
+    const b = L.latLngBounds(located.map(o => [o.l.lat, o.l.lon]));
+    if (located.length === 1) map.setView(b.getCenter(), 17); else map.fitBounds(b.pad(0.35), { maxZoom: 19 });
+  }
+}
+
+function updateDrawButtons() {
+  $("draw").classList.toggle("hidden", !!draft);
+  $("finish").classList.toggle("hidden", !draft);
+  $("finish").disabled = !draft || draft.length < 2;
+  $("cancel").classList.toggle("hidden", !draft);
+  $("clearline").classList.toggle("hidden", !!draft || !line);
+  $("draw").textContent = line ? "Redraw section line" : "Draw section line";
+  $("map").classList.toggle("drawing", !!draft);
+  if (map) { if (draft) map.doubleClickZoom.disable(); else map.doubleClickZoom.enable(); }
+}
+function finishLine() {
+  if (!draft) return;
+  // A double-click also delivers clicks, so drop repeated points.
+  setOrigin();
+  const pts = draft.filter((v, k) => !k || !ORIGIN || Math.hypot(...toLocal(v).map((c, d) => c - toLocal(draft[k - 1])[d])) > 0.2);
+  draft = null;
+  if (pts.length >= 2) line = pts;
+  updateDrawButtons(); refreshSite();
+}
+$("draw").onclick = () => { draft = []; updateDrawButtons(); refreshSite(); };
+$("finish").onclick = finishLine;
+$("cancel").onclick = () => { draft = null; updateDrawButtons(); refreshSite(); };
+$("clearline").onclick = () => { line = null; updateDrawButtons(); refreshSite(); };
+$("bound").addEventListener("input", () => { if (S.length && cur >= 0) refreshSite(); });
+$("connect").addEventListener("change", () => { if (S.length && cur >= 0) drawSection(); });
+
+const SEC = { W: 1000, H: 484, top: 54, bottom: 62, left: 58, right: 16, pad: 60 };
+function drawSection() {
+  const svg = $("section"), note = $("sectionnote"), C = SEC, lineMode = SECT.mode === "line";
+  svg.replaceChildren();
+  const message = t => { svg.setAttribute("viewBox", `0 0 ${C.W} 40`); svg.append(el("text", { x: 4, y: 24 }, t)); note.textContent = ""; };
+  if (SECT.mode === "none") return message("Tick two or more soundings with coordinates, or draw a section line on the map.");
+  if (!SECT.items.length) return message(`No sounding lies within ${SECT.bound} m of the drawn line. Increase the offset or redraw the line.`);
+  svg.setAttribute("viewBox", `0 0 ${C.W} ${C.H}`);
+  const items = SECT.items.map(o => ({ ...o, s: S[o.i], m: S[o.i].data.meta }));
+  const useLevel = items.every(o => o.m.ground_level !== null);
+  const total = SECT.total || 1, pw = C.W - C.left - C.right - 2 * C.pad;
+  const X = c => C.left + C.pad + c / total * pw;
+  let xs = items.map(o => X(o.ch)), toScale = true;
+  for (let k = 1; k < xs.length; k++) if (xs[k] - xs[k - 1] < 95) toScale = false;
+  if (!toScale) xs = items.map((o, k) => C.left + C.pad + (items.length > 1 ? k / (items.length - 1) : 0.5) * pw);
+  items.forEach(o => { o.top = useLevel ? o.m.ground_level : 0; });
+  const zMax = Math.ceil(Math.max(...items.map(o => o.top)));
+  const zMin = Math.floor(Math.min(...items.map(o => o.top - o.m.depth_max)));
+  const ph = C.H - C.top - C.bottom, Y = z => C.top + (zMax - z) / (zMax - zMin) * ph;
+  const span = zMax - zMin, step = span <= 12 ? 1 : span <= 30 ? 2 : 5;
+  for (let z = Math.ceil(zMin / step) * step; z <= zMax; z += step) {
+    svg.append(el("line", { x1: C.left, x2: C.W - C.right, y1: Y(z), y2: Y(z), class: "gridline" }));
+    svg.append(el("text", { x: C.left - 6, y: Y(z) + 4, "text-anchor": "end" }, useLevel ? z : -z));
+  }
+  const ym = C.top + ph / 2, base = C.H - C.bottom;
+  const links = el("g", { "pointer-events": "none" });
+  svg.append(links);
+  svg.append(el("text", { x: 14, y: ym, "text-anchor": "middle", class: "title", transform: `rotate(-90 14 ${ym})` }, useLevel ? "Level (m, datum from file)" : "Depth below ground level (m)"));
+  if (useLevel && items.length > 1) svg.append(el("polyline", { points: items.map((o, k) => xs[k] + "," + Y(o.top)).join(" "), fill: "none", class: "ref" }));
+  const qcMax = niceMax(Math.max(...items.map(o => Math.max(...o.s.data.points.qc))));
+  const colW = 26, trX = 20, trW = 44;
+  const side = o => o.offset >= 0 ? "L" : "R";
+  if (lineMode && toScale) {
+    // Ends and bends of the drawn line on the distance axis.
+    for (const [c, label] of [[0, "start"], ...SECT.bends.map(b => [b, "bend"]), [total, "end"]]) {
+      svg.append(el("line", { x1: X(c), x2: X(c), y1: C.top, y2: base, class: "ref" }));
+      svg.append(el("text", { x: X(c), y: 14, "text-anchor": "middle" }, `${label} ${fmt(c, 0)} m`));
+    }
+  }
+  items.forEach((o, k) => {
+    const x = xs[k], P = o.s.data.points;
+    for (const l of o.s.data.layers) {
+      const y0 = Y(o.top - l.top), h = Math.max(Y(o.top - l.bottom) - y0, 0.5);
+      const r = el("rect", { x: x - colW / 2, y: y0, width: colW, height: h, fill: zoneColor(l.zone), stroke: "var(--surface)", "stroke-width": 1, class: "layer" });
+      r.addEventListener("pointermove", e => placeTip(
+        `<b>${esc(nameOf(o.s))}</b><br><span class="sw" style="background:${zoneColor(l.zone)}"></span>${l.zone} ${esc(l.description)}
+        <table>${useLevel ? `<tr><td>Level</td><td>${fmt(o.top - l.top, 2)} to ${fmt(o.top - l.bottom, 2)} m</td></tr>` : ""}
+        <tr><td>Depth</td><td>${fmt(l.top, 2)}–${fmt(l.bottom, 2)} m</td></tr><tr><td>Thickness</td><td>${fmt(l.bottom - l.top, 2)} m</td></tr>
+        <tr><td>qc</td><td>${fmt(l.qc, 2)} MPa</td></tr><tr><td>Ic</td><td>${fmt(l.ic, 2)}</td></tr>
+        ${lineMode ? `<tr><td>Offset</td><td>${fmt(Math.abs(o.offset), 1)} m ${side(o)}</td></tr>` : ""}</table>`, e));
+      r.addEventListener("pointerleave", hide);
+      r.addEventListener("click", () => select(o.i));
+      svg.append(r);
+      if (h >= 16) {
+        svg.append(el("rect", { x: x - 8, y: y0 + h / 2 - 7, width: 16, height: 14, rx: 3, class: "pill", "pointer-events": "none" }));
+        svg.append(el("text", { x, y: y0 + h / 2 + 4, class: "pilltext", "pointer-events": "none" }, l.zone));
+      }
+    }
+    let pts = "";
+    for (let j = 0; j < P.depth.length; j++) pts += `${(x + trX + Math.min(P.qc[j], qcMax) / qcMax * trW).toFixed(1)},${Y(o.top - P.depth[j]).toFixed(1)} `;
+    svg.append(el("line", { x1: x + trX, x2: x + trX, y1: Y(o.top - P.depth[0]), y2: Y(o.top - o.m.depth_max), class: "axis" }));
+    svg.append(el("polyline", { points: pts, class: "trace", style: "stroke-width:1" }));
+    const gy = Y(o.top - o.m.gwl);
+    svg.append(el("line", { x1: x - colW / 2 - 12, x2: x + colW / 2, y1: gy, y2: gy, class: "water" }));
+    svg.append(el("text", { x, y: Y(o.top) - 8, "text-anchor": "middle", class: "title", style: o.i === cur ? "text-decoration:underline" : "" }, nameOf(o.s)));
+    svg.append(el("line", { x1: x, x2: x, y1: base, y2: base + 5, class: "axis" }));
+    svg.append(el("text", { x, y: base + 18, "text-anchor": "middle" }, fmt(o.ch, 0) + " m"));
+    if (lineMode) svg.append(el("text", { x, y: base + 31, "text-anchor": "middle" }, `offset ${fmt(Math.abs(o.offset), 1)} m ${side(o)}`));
+  });
+  svg.append(el("line", { x1: C.left, x2: C.W - C.right, y1: base, y2: base, class: "axis" }));
+  svg.append(el("text", { x: (C.left + C.W - C.right) / 2, y: C.H - 8, "text-anchor": "middle", class: "title" },
+    (lineMode ? "Distance along drawn line (m)" : "Distance along section (m)") + (toScale ? "" : ", soundings evenly spaced, not to horizontal scale")));
+  const connect = $("connect").checked && items.length > 1;
+  if (connect) drawLinks(links, svg, items, xs, colW, Y);
+  const vx = toScale ? ((ph / (zMax - zMin)) / (pw / total)) : null;
+  note.textContent = (lineMode
+      ? `Drawn line, ${fmt(total, 0)} m long: ${items.length} of ${SECT.located} located soundings lie within ${SECT.bound} m and are projected at right angles onto it (L/R = left/right of the drawing direction). `
+      : `West to east, ${fmt(total, 0)} m long. `) +
+    (vx ? `Vertical exaggeration about ${vx >= 10 ? vx.toFixed(0) : vx.toFixed(1)}×. ` : "") +
+    `Blue line beside each column: qc, 0–${qcMax} MPa. Dashed blue: groundwater. ` + (useLevel ? "Dashed grey: ground level. " : "Not every sounding has a ground level, so columns are drawn by depth. ") +
+    (connect
+      ? "Bands between soundings connect layers of similar soil type and level automatically; a layer found in only one sounding is drawn pinching out. This is an interpretation: nothing was measured between the soundings."
+      : "Layers are shown per sounding and are not connected.");
+}
+
+// Bands connecting the layers of neighbouring columns, computed by the
+// server. Drawn into `group` when the answer arrives, unless the section
+// was redrawn in the meantime.
+let linkRun = 0;
+async function drawLinks(group, svg, items, xs, colW, Y) {
+  const mine = ++linkRun;
+  // Positions measured downwards from the section's datum.
+  const columns = items.map(o => o.s.data.layers.map(l => [l.top - o.top, l.bottom - o.top, l.ic]));
+  let pairs;
+  try {
+    const res = await fetch("/api/correlate", { method: "POST", body: JSON.stringify({ columns }) });
+    if (!res.ok) return;
+    pairs = (await res.json()).pairs;
+  } catch (e) { return; }
+  if (mine !== linkRun || !group.isConnected) return;
+  const defs = el("defs");
+  group.append(defs);
+  pairs.forEach((bands, k) => {
+    const A = items[k].s.data.layers, B = items[k + 1].s.data.layers;
+    const x0 = xs[k] + colW / 2, x1 = xs[k + 1] - colW / 2;
+    bands.forEach((b, n) => {
+      const za = b.a !== null ? A[b.a].zone : B[b.b].zone, zb = b.b !== null ? B[b.b].zone : A[b.a].zone;
+      let fill = zoneColor(za);
+      if (za !== zb) {
+        const id = `lg${mine}_${k}_${n}`, g = el("linearGradient", { id, x1: x0, x2: x1, y1: 0, y2: 0, gradientUnits: "userSpaceOnUse" });
+        g.append(el("stop", { offset: 0.15, style: `stop-color:${zoneColor(za)}` }), el("stop", { offset: 0.85, style: `stop-color:${zoneColor(zb)}` }));
+        defs.append(g);
+        fill = `url(#${id})`;
+      }
+      const pts = [[x0, Y(-b.a_top)], [x1, Y(-b.b_top)], [x1, Y(-b.b_bottom)], [x0, Y(-b.a_bottom)]];
+      group.append(el("polygon", { points: pts.map(p => p[0].toFixed(1) + "," + p[1].toFixed(1)).join(" "), fill, "fill-opacity": 0.5, stroke: "var(--surface)", "stroke-width": 1, "stroke-linejoin": "round" }));
+    });
+  });
+}
+
+// ------------------------------------------------------------ log --
+const LOG = { W: 770, H: 660, top: 44, bottom: 14, left: 58 };
+function drawLog() {
+  const svg = $("log"), P = data.points, n = P.depth.length, L = LOG;
+  svg.setAttribute("viewBox", `0 0 ${L.W} ${L.H}`);
+  svg.replaceChildren();
+  const dMax = niceMax(Math.max(...P.depth) / 1) >= 1 ? Math.ceil(Math.max(...P.depth)) : 1;
+  const y = d => L.top + (d / dMax) * (L.H - L.top - L.bottom);
+  L.y = y; L.dMax = dMax;
+  const qcMax = niceMax(Math.max(...P.qc));
+  const rfMax = Math.min(niceMax(Math.max(...P.rf)), 10);
+  const tracks = [
+    { key: "qc", title: "qc (MPa)", min: 0, max: qcMax, x0: L.left, w: 250 },
+    { key: "rf", title: "Rf (%)", min: 0, max: rfMax, x0: L.left + 270, w: 150 },
+    { key: "ic", title: "Ic (–)", min: 1, max: 4, x0: L.left + 440, w: 150 },
+  ];
+  const strip = { x0: L.left + 610, w: 90 };
+  L.tracks = tracks;
+
+  // depth axis
+  const dStep = dMax <= 10 ? 1 : dMax <= 25 ? 2 : 5;
+  const yMid = (L.top + L.H - L.bottom) / 2;
+  svg.append(el("text", { x: 14, y: yMid, "text-anchor": "middle", class: "title", transform: `rotate(-90 14 ${yMid})` }, "Depth below ground level (m)"));
+  for (let d = 0; d <= dMax; d += dStep) {
+    svg.append(el("line", { x1: L.left, x2: strip.x0 + strip.w, y1: y(d), y2: y(d), class: "gridline" }));
+    svg.append(el("text", { x: L.left - 6, y: y(d) + 4, "text-anchor": "end" }, d));
+  }
+  for (const t of tracks) {
+    const x = v => t.x0 + (Math.min(Math.max(v, t.min), t.max) - t.min) / (t.max - t.min) * t.w;
+    t.x = x;
+    svg.append(el("text", { x: t.x0, y: 16, class: "title" }, t.title));
+    const tk = t.key === "ic" ? [1, 2, 3, 4] : ticks(t.max, 4);
+    for (const v of tk) {
+      svg.append(el("line", { x1: x(v), x2: x(v), y1: L.top, y2: L.H - L.bottom, class: "gridline" }));
+      svg.append(el("text", { x: x(v), y: L.top - 6, "text-anchor": "middle" }, v));
+    }
+    svg.append(el("line", { x1: t.x0, x2: t.x0, y1: L.top, y2: L.H - L.bottom, class: "axis" }));
+    if (t.key === "ic") {
+      svg.append(el("line", { x1: x(2.6), x2: x(2.6), y1: L.top, y2: L.H - L.bottom, class: "ref" }));
+      svg.append(el("text", { x: x(2.6) + 4, y: L.H - L.bottom - 4 }, "2.6 fine →"));
+    }
+    let pts = "";
+    for (let i = 0; i < n; i++) pts += `${x(P[t.key][i]).toFixed(1)},${y(P.depth[i]).toFixed(1)} `;
+    svg.append(el("polyline", { points: pts, class: "trace" }));
+  }
+  // layer strip
+  svg.append(el("text", { x: strip.x0, y: 16, class: "title" }, "Layers (zone)"));
+  for (const l of data.layers) {
+    const y0 = y(l.top), h = Math.max(y(l.bottom) - y0, 0.5);
+    svg.append(el("rect", { x: strip.x0, y: y0, width: strip.w, height: h, fill: zoneColor(l.zone), stroke: "var(--surface)", "stroke-width": 1 }));
+    if (h >= 16) {
+      svg.append(el("rect", { x: strip.x0 + strip.w / 2 - 10, y: y0 + h / 2 - 8, width: 20, height: 16, rx: 4, class: "pill" }));
+      svg.append(el("text", { x: strip.x0 + strip.w / 2, y: y0 + h / 2 + 4, class: "pilltext" }, l.zone));
+    }
+  }
+  // groundwater
+  const g = data.meta.gwl;
+  if (g >= 0 && g <= dMax) {
+    svg.append(el("line", { x1: L.left, x2: strip.x0 + strip.w, y1: y(g), y2: y(g), class: "water" }));
+    svg.append(el("text", { x: strip.x0 - 6, y: y(g) - 5, "text-anchor": "end", style: "fill:var(--water)" }, "Groundwater"));
+  }
+  // hover layer
+  const cross = el("line", { x1: L.left, x2: strip.x0 + strip.w, class: "cross", visibility: "hidden" });
+  const dots = tracks.map(() => el("circle", { r: 4, class: "hl", visibility: "hidden" }));
+  svg.append(cross, ...dots);
+  L.cross = cross; L.dots = dots;
+  const hit = el("rect", { x: L.left, y: L.top, width: strip.x0 + strip.w - L.left, height: L.H - L.top - L.bottom, fill: "transparent" });
+  svg.append(hit);
+  hit.addEventListener("pointermove", e => {
+    const r = svg.getBoundingClientRect();
+    const d = ((e.clientY - r.top) / r.height * L.H - L.top) / (L.H - L.top - L.bottom) * dMax;
+    let lo = 0, hi = n - 1;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (P.depth[mid] < d) lo = mid + 1; else hi = mid; }
+    if (lo > 0 && Math.abs(P.depth[lo - 1] - d) < Math.abs(P.depth[lo] - d)) lo--;
+    show(lo, e);
+  });
+  hit.addEventListener("pointerleave", hide);
+}
+
+// ---------------------------------------------------------- chart --
+const CH = { W: 480, H: 560, top: 14, bottom: 44, left: 52, right: 14 };
+function drawChart() {
+  const card = $("chartcard"), svg = $("sbt"), C = CH;
+  if (!data.chart) { card.classList.add("hidden"); return; }
+  card.classList.remove("hidden");
+  $("charttitle").textContent = "Soil behaviour type chart: " + data.meta.classifier;
+  svg.setAttribute("viewBox", `0 0 ${C.W} ${C.H}`);
+  svg.replaceChildren();
+  const [f0, f1, q0, q1] = data.chart.limits.map(Math.log10);
+  const clamp = (v, a, b) => Math.min(Math.max(v, a), b);
+  const X = fr => C.left + (clamp(Math.log10(Math.max(fr, 1e-9)), f0, f1) - f0) / (f1 - f0) * (C.W - C.left - C.right);
+  const Y = q => C.H - C.bottom - (clamp(Math.log10(Math.max(q, 1e-9)), q0, q1) - q0) / (q1 - q0) * (C.H - C.top - C.bottom);
+  C.X = X; C.Y = Y;
+  const best = {};
+  for (const p of data.chart.polygons) {
+    const pts = p.pts.map(([a, b]) => [X(a), Y(b)]);
+    svg.append(el("polygon", { points: pts.map(q => q[0].toFixed(1) + "," + q[1].toFixed(1)).join(" "), fill: zoneColor(p.zone), class: "zonepoly" }));
+    let A = 0, cx = 0, cy = 0;
+    for (let i = 0; i < pts.length; i++) {
+      const [x1, y1] = pts[i], [x2, y2] = pts[(i + 1) % pts.length], k = x1 * y2 - x2 * y1;
+      A += k; cx += (x1 + x2) * k; cy += (y1 + y2) * k;
+    }
+    if (Math.abs(A) > 1e-6 && (!best[p.zone] || Math.abs(A) > best[p.zone].A))
+      best[p.zone] = { A: Math.abs(A), x: cx / (3 * A), y: cy / (3 * A) };
+  }
+  for (let e = Math.ceil(f0); e <= f1; e++) {
+    const v = Math.pow(10, e);
+    svg.append(el("text", { x: X(v), y: C.H - C.bottom + 16, "text-anchor": "middle" }, v));
+  }
+  for (let e = Math.ceil(q0); e <= q1; e++) {
+    const v = Math.pow(10, e);
+    svg.append(el("text", { x: C.left - 6, y: Y(v) + 4, "text-anchor": "end" }, v));
+  }
+  svg.append(el("text", { x: (C.left + C.W - C.right) / 2, y: C.H - 8, "text-anchor": "middle", class: "title" }, "Normalised friction ratio Fr (%)"));
+  svg.append(el("text", { x: 14, y: (C.top + C.H - C.bottom) / 2, "text-anchor": "middle", class: "title", transform: `rotate(-90 14 ${(C.top + C.H - C.bottom) / 2})` }, "Normalised cone resistance Qtn"));
+  const P = data.points, n = P.depth.length, g = el("g");
+  C.px = new Float32Array(n); C.py = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    C.px[i] = X(P.fr[i]); C.py[i] = Y(P.qtn[i]);
+    g.append(el("circle", { cx: C.px[i].toFixed(1), cy: C.py[i].toFixed(1), r: 2, class: "dot" }));
+  }
+  svg.append(g);
+  for (const z in best) {
+    svg.append(el("rect", { x: best[z].x - 10, y: best[z].y - 9, width: 20, height: 17, rx: 4, class: "pill" }));
+    svg.append(el("text", { x: best[z].x, y: best[z].y + 4, class: "pilltext" }, z));
+  }
+  C.hl = el("circle", { r: 5, class: "hl", visibility: "hidden" });
+  svg.append(C.hl);
+  const hit = el("rect", { x: C.left, y: C.top, width: C.W - C.left - C.right, height: C.H - C.top - C.bottom, fill: "transparent" });
+  svg.append(hit);
+  hit.addEventListener("pointermove", e => {
+    const r = svg.getBoundingClientRect(), k = C.W / r.width;
+    const mx = (e.clientX - r.left) * k, my = (e.clientY - r.top) * k;
+    let bi = -1, bd = 14 * 14;
+    for (let i = 0; i < n; i++) {
+      const d = (C.px[i] - mx) ** 2 + (C.py[i] - my) ** 2;
+      if (d < bd) { bd = d; bi = i; }
+    }
+    if (bi >= 0) show(bi, e); else hide();
+  });
+  hit.addEventListener("pointerleave", hide);
+  $("legend").innerHTML = Object.entries(data.zones).map(([z, d]) =>
+    `<span><span class="sw" style="background:${zoneColor(+z)}"></span>${z} ${esc(d)}</span>`).join("");
+}
+
+// ---------------------------------------------------------- hover --
+function show(i, e) {
+  const P = data.points, L = LOG, yy = L.y(P.depth[i]);
+  L.cross.setAttribute("y1", yy); L.cross.setAttribute("y2", yy); L.cross.setAttribute("visibility", "visible");
+  L.tracks.forEach((t, k) => {
+    L.dots[k].setAttribute("cx", t.x(P[t.key][i])); L.dots[k].setAttribute("cy", yy); L.dots[k].setAttribute("visibility", "visible");
+  });
+  if (data.chart) { CH.hl.setAttribute("cx", CH.px[i]); CH.hl.setAttribute("cy", CH.py[i]); CH.hl.setAttribute("visibility", "visible"); }
+  const z = P.zone[i];
+  placeTip(`<b>${fmt(P.depth[i], 2)} m</b><br><span class="sw" style="background:${zoneColor(z)}"></span>${z} ${esc(data.zones[z] || "")}
+    <table><tr><td>qc</td><td>${fmt(P.qc[i], 2)} MPa</td></tr><tr><td>fs</td><td>${fmt(P.fs[i], 0)} kPa</td></tr>
+    <tr><td>Rf</td><td>${fmt(P.rf[i], 2)} %</td></tr>${P.u2[i] !== null ? `<tr><td>u2</td><td>${fmt(P.u2[i], 0)} kPa</td></tr>` : ""}
+    <tr><td>Qtn</td><td>${fmt(P.qtn[i], 1)}</td></tr><tr><td>Fr</td><td>${fmt(P.fr[i], 2)} %</td></tr>
+    <tr><td>Ic</td><td>${fmt(P.ic[i], 2)}</td></tr><tr><td>σ'v0</td><td>${fmt(P.sv_eff[i], 0)} kPa</td></tr></table>`, e);
+}
+function placeTip(html, e) {
+  const tip = $("tip");
+  tip.innerHTML = html;
+  tip.style.display = "block";
+  const w = tip.offsetWidth, h = tip.offsetHeight;
+  let x = e.clientX + 16, yv = e.clientY + 16;
+  if (x + w > innerWidth - 8) x = e.clientX - w - 16;
+  if (yv + h > innerHeight - 8) yv = e.clientY - h - 16;
+  tip.style.left = Math.max(8, x) + "px"; tip.style.top = Math.max(8, yv) + "px";
+}
+function hide() {
+  $("tip").style.display = "none";
+  if (!data || !LOG.cross) return;
+  LOG.cross.setAttribute("visibility", "hidden");
+  LOG.dots.forEach(d => d.setAttribute("visibility", "hidden"));
+  if (data.chart && CH.hl) CH.hl.setAttribute("visibility", "hidden");
+}
+
+// ---------------------------------------------------------- table --
+function drawTable() {
+  const gl = data.meta.ground_level;
+  const head = [["Top", "m"], ["Bottom", "m"]];
+  if (gl !== null) head.push(["Top level", "m"]);
+  head.push(["Thickness", "m"], ["qc", "MPa"], ["Rf", "%"], ["Ic", "–"], ["γ", "kN/m³"], ["Dr", "%"], ["φ′", "°"], ["su", "kPa"], ["OCR", "–"], ["Soil behaviour type", ""]);
+  let h = "<thead><tr>" + head.map(([a, u]) => `<th>${a}<small>${u || "&nbsp;"}</small></th>`).join("") + "</tr></thead><tbody>";
+  for (const l of data.layers) {
+    h += `<tr><td>${fmt(l.top, 2)}</td><td>${fmt(l.bottom, 2)}</td>` + (gl !== null ? `<td>${fmt(gl - l.top, 2)}</td>` : "") +
+      `<td>${fmt(l.bottom - l.top, 2)}</td><td>${fmt(l.qc, 2)}</td><td>${fmt(l.rf, 1)}</td><td>${fmt(l.ic, 2)}</td><td>${fmt(l.gamma, 1)}</td>` +
+      `<td>${fmt(l.dr, 0)}</td><td>${fmt(l.phi, 1)}</td><td>${fmt(l.su, 0)}</td><td>${fmt(l.ocr, 1)}</td>` +
+      `<td><span class="sw" style="background:${zoneColor(l.zone)}"></span>${l.zone} ${esc(l.description)}</td></tr>`;
+  }
+  $("layers").innerHTML = h + "</tbody>";
+}
+
+// --------------------------------------------------------- wiring --
+function download(name, text) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], { type: "text/csv" }));
+  a.download = name; a.click(); URL.revokeObjectURL(a.href);
+}
+const base = () => (cur >= 0 ? nameOf(S[cur]) : "cpt");
+$("dl_layers").onclick = () => data && download(base() + "_layers.csv", data.layers_csv);
+$("dl_points").onclick = () => data && download(base() + "_readings.csv", data.points_csv);
+const readText = f => new Promise((ok, no) => {
+  const rd = new FileReader();
+  rd.onload = () => ok({ name: f.name, text: rd.result });
+  rd.onerror = () => no(rd.error);
+  rd.readAsText(f, "latin1");
+});
+async function readFiles(list) {
+  const files = [...list].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  if (files.length) load(await Promise.all(files.map(readText)));
+}
+$("file").onchange = e => readFiles(e.target.files);
+$("example").onclick = async () => {
+  try { load(await (await fetch("/api/example")).json()); }
+  catch (e) { $("error").textContent = "Could not load the example: " + e.message; $("error").classList.remove("hidden"); }
+};
+for (const id of ["gwl", "min_thickness", "nkt", "area_ratio"])
+  $(id).addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(run, 250); });
+// Database (only when the server was started with --db).
+let DB = { enabled: false, soundings: [] };
+function updateDbButtons() {
+  $("dbload").classList.toggle("hidden", !DB.enabled || !DB.soundings.length);
+  $("dbload").textContent = `Load from database (${DB.soundings.length})`;
+  $("dbsave").classList.toggle("hidden", !DB.enabled || !S.some(s => s.text !== null && s.data));
+  if (DB.enabled && !$("dbstatus").dataset.msg) $("dbstatus").textContent = `Database: ${DB.dir}`;
+}
+async function refreshDb() {
+  try { DB = await (await fetch("/api/db")).json(); } catch (e) { DB = { enabled: false, soundings: [] }; }
+  updateDbButtons();
+}
+const loadDb = () => load(DB.soundings.map(d => ({ name: d.id, dbId: d.id })));
+$("dbload").onclick = loadDb;
+$("dbsave").onclick = async () => {
+  let added = 0, replaced = 0, failed = 0;
+  for (const s of S.filter(s => s.text !== null && s.data)) {
+    try {
+      const res = await fetch("/api/db/import?name=" + encodeURIComponent(s.name), { method: "POST", body: s.text });
+      const j = await res.json();
+      if (!res.ok) throw new Error(j.error);
+      added += j.added; replaced += j.replaced;
+    } catch (e) { failed++; }
+  }
+  $("dbstatus").dataset.msg = "1";
+  $("dbstatus").textContent = `Saved: ${added} added, ${replaced} replaced` + (failed ? `, ${failed} failed` : "");
+  await refreshDb();
+};
+refreshDb().then(() => { if (DB.enabled && DB.soundings.length && DB.soundings.length <= 50 && !S.length) loadDb(); });
+updateDrawButtons();
+
+const drop = $("empty");
+addEventListener("dragover", e => { e.preventDefault(); drop.classList.add("drag"); });
+addEventListener("dragleave", () => drop.classList.remove("drag"));
+addEventListener("drop", e => { e.preventDefault(); drop.classList.remove("drag"); readFiles(e.dataTransfer.files); });
+</script>
+</body>
+</html>

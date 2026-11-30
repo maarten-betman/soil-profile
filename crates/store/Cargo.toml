@@ -1,0 +1,17 @@
+[package]
+name = "soil-profile-store"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Parquet store of soundings for soil-profile"
+
+[lib]
+name = "soil_profile_store"
+
+[dependencies]
+soil-profile = { path = "../core" }
+# A commit, not a branch, as slipplane2d does with isotache1d. The same
+# commit as in crates/cli. See PLAN.md.
+cpt-interp = { git = "https://github.com/maarten-betman/cpt-interp", rev = "21e945f" }
+polars = { version = "0.55.2", default-features = false, features = ["lazy", "parquet", "is_in", "fmt"] }

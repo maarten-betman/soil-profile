@@ -1,0 +1,10 @@
+[package]
+name = "soil-profile"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Soundings in space: locations, section lines and the correlation of layers between verticals"
+
+# The core has no third-party dependencies. Keep it that way.
+[dependencies]
