@@ -12,8 +12,8 @@ use cpt_interp::output::{write_layer_table, write_layers_csv, write_points_csv};
 use cpt_interp::parse::{Sounding, read_file};
 use cpt_interp::zones::{Classifier, ZoneChart};
 use serde_json::{Value, json};
-use soil_profile_store::{self as store, Store, location_of};
 use soil_profile::geo::{self, Projection, SpatialFilter};
+use soil_profile_store::{self as store, Store, location_of};
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, ValueEnum)]
 enum Method {
